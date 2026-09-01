@@ -1,0 +1,68 @@
+{
+  "config": {
+    "flow_title": "{name}",
+    "step": {
+      "confirm": {
+        "description": "Do you want to set up {name}? No pairing code is needed — just make sure the pump is powered on with Bluetooth active (the state it enters when you hold the connection button) so Home Assistant can connect and reconnect."
+      },
+      "user": {
+        "description": "Select the Medela pump to set up.",
+        "data": {
+          "address": "Bluetooth device"
+        }
+      }
+    },
+    "abort": {
+      "no_devices_found": "No Medela pumps found. Power the pump on and make its Bluetooth active (hold the connection button until it advertises), then try again.",
+      "already_configured": "This pump is already configured."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "session_state": {
+        "name": "Session state",
+        "state": {
+          "idle": "Idle",
+          "stopped": "Stopped",
+          "running": "Running",
+          "paused": "Paused",
+          "finished": "Finished"
+        }
+      },
+      "phase": {
+        "name": "Phase",
+        "state": {
+          "stimulation": "Stimulation",
+          "expression": "Expression"
+        }
+      },
+      "rhythm": {
+        "name": "Rhythm",
+        "state": {
+          "signature": "Signature",
+          "lifestyle": "Lifestyle"
+        }
+      },
+      "alert": {
+        "name": "Alert",
+        "state": {
+          "none": "None",
+          "low_battery": "Low battery",
+          "air_leak": "Air leak",
+          "unknown": "Unknown"
+        }
+      },
+      "timer": { "name": "Session timer" },
+      "goal_time": { "name": "Goal time" },
+      "pump_level": { "name": "Vacuum level" },
+      "battery_level": { "name": "Battery" },
+      "total_time": { "name": "Lifetime pumping time" }
+    },
+    "binary_sensor": {
+      "running": { "name": "Pumping" },
+      "charging": { "name": "Charging" },
+      "power_connected": { "name": "Power connected" },
+      "air_leak": { "name": "Air leak" }
+    }
+  }
+}
