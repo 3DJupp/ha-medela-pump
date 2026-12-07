@@ -15,12 +15,19 @@ from homeassistant.const import CONF_ADDRESS, Platform
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.event import async_track_time_interval
 
-from .const import CONF_FAMILY, DOMAIN, WATCHDOG_SECONDS
+from .const import (
+    CONF_FAMILY,
+    CONF_IDLE_TIMEOUT,
+    CONF_PARK_TIMEOUT,
+    DEFAULT_IDLE_TIMEOUT,
+    DEFAULT_PARK_TIMEOUT,
+    WATCHDOG_SECONDS,
+)
 from .device import MedelaPumpDevice
 
 _LOGGER = logging.getLogger(__name__)
 
-PLATFORMS: list[Platform] = [Platform.BINARY_SENSOR, Platform.SENSOR]
+PLATFORMS: list[Platform] = [Platform.BINARY_SENSOR, Platform.BUTTON, Platform.SENSOR]
 
 type MedelaConfigEntry = ConfigEntry[MedelaPumpDevice]
 
@@ -36,6 +43,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: MedelaConfigEntry) -> bo
         name=entry.title,
         ble_device=ble_device,
         family_hint=entry.data.get(CONF_FAMILY),
+        idle_timeout=entry.options.get(CONF_IDLE_TIMEOUT, DEFAULT_IDLE_TIMEOUT) * 60,
+        park_timeout=entry.options.get(CONF_PARK_TIMEOUT, DEFAULT_PARK_TIMEOUT) * 60,
     )
     entry.runtime_data = device
 
@@ -58,7 +67,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: MedelaConfigEntry) -> bo
     ) -> None:
         """Refresh the BLE device handle and (re)connect when the pump is seen."""
         device.set_ble_device(service_info.device)
-        if not device.connected:
+        if not device.connected and device.may_connect():
             entry.async_create_background_task(
                 hass, _async_connect(), name=f"medela_connect_{address}"
             )
@@ -71,6 +80,20 @@ async def async_setup_entry(hass: HomeAssistant, entry: MedelaConfigEntry) -> bo
             BluetoothScanningMode.ACTIVE,
         )
     )
+
+    @callback
+    def _async_on_unavailable(_service_info: BluetoothServiceInfoBleak) -> None:
+        """The pump stopped advertising: it went to sleep or was switched
+        off. The next time it shows up is a fresh power-on, so connect."""
+        device.unpark()
+
+    entry.async_on_unload(
+        bluetooth.async_track_unavailable(
+            hass, _async_on_unavailable, address, connectable=True
+        )
+    )
+
+    entry.async_on_unload(entry.add_update_listener(_async_options_updated))
 
     was_available = device.available
 
@@ -102,11 +125,18 @@ async def async_setup_entry(hass: HomeAssistant, entry: MedelaConfigEntry) -> bo
 
     # Attempt an initial connection; if the pump is asleep we stay set up and
     # connect when it next advertises.
-    if ble_device is not None and await device.async_connect():
+    if ble_device is not None and device.may_connect() and await device.async_connect():
         _async_persist_family()
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True
+
+
+async def _async_options_updated(hass: HomeAssistant, entry: MedelaConfigEntry) -> None:
+    """Apply changed options without a reload (keeps the connection)."""
+    device = entry.runtime_data
+    device.idle_timeout = entry.options.get(CONF_IDLE_TIMEOUT, DEFAULT_IDLE_TIMEOUT) * 60
+    device.park_timeout = entry.options.get(CONF_PARK_TIMEOUT, DEFAULT_PARK_TIMEOUT) * 60
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: MedelaConfigEntry) -> bool:
