@@ -22,6 +22,11 @@ from bleak_retry_connector import establish_connection
 
 from .const import (
     ACTIVE_SESSION_SERVICE,
+    CONNECT_BACKOFF_MAX,
+    CONNECT_BACKOFF_MIN,
+    DEFAULT_IDLE_TIMEOUT,
+    DEFAULT_PARK_TIMEOUT,
+    PAUSE_ACTIVE_SECONDS,
     DEVICE_INFO_CHARACTERISTICS,
     LIVE_CHARACTERISTICS,
     MDC_AUTH_HEADER,
@@ -53,6 +58,8 @@ class MedelaPumpDevice:
         name: str | None = None,
         ble_device: BLEDevice | None = None,
         family_hint: str | None = None,
+        idle_timeout: float = DEFAULT_IDLE_TIMEOUT * 60,
+        park_timeout: float = DEFAULT_PARK_TIMEOUT * 60,
     ) -> None:
         self._ble_device = ble_device
         self.address = address
@@ -68,6 +75,15 @@ class MedelaPumpDevice:
         self._last_update: float = 0.0
         self._timer_advanced_at: float | None = None
         self._service_uuids: set[str] = set()
+        # Battery saving (see CONF_IDLE_TIMEOUT in const.py). Timeouts are in
+        # seconds; 0 disables idle disconnect / the park timeout respectively.
+        self.idle_timeout = idle_timeout
+        self.park_timeout = park_timeout
+        self._last_activity: float = 0.0
+        self._state_changed_at: float = 0.0
+        self._parked_at: float | None = None
+        self._next_attempt: float = 0.0
+        self._backoff: float = 0.0
 
     @property
     def family(self) -> str:
@@ -93,10 +109,59 @@ class MedelaPumpDevice:
         """Fresh data seen within STALE_SECONDS. Deliberately ignores the
         connection flag so a quick drop + watchdog reconnect doesn't blank
         every entity for the gap."""
+        if self.parked:
+            # Last known values (session reset to idle) stay meaningful.
+            return self._last_update > 0
         return (
             self._last_update > 0
             and (time.monotonic() - self._last_update) < STALE_SECONDS
         )
+
+    @property
+    def parked(self) -> bool:
+        """Idle-disconnected on purpose; we leave the pump alone so it can
+        go to sleep."""
+        return self._parked_at is not None
+
+    @property
+    def connection_state(self) -> str:
+        if self.connected:
+            return "connected"
+        if self.parked:
+            return "idle"
+        return "disconnected"
+
+    @property
+    def session_active(self) -> bool:
+        """A session is running (or briefly paused) right now."""
+        state = self.state
+        if state.timer_active or state.effective_session_state in (
+            "running",
+            "starting",
+        ):
+            return True
+        return (
+            state.session_state == "paused"
+            and (time.monotonic() - self._state_changed_at) < PAUSE_ACTIVE_SECONDS
+        )
+
+    def unpark(self) -> None:
+        """Allow connecting again (pump went quiet, or the user asked)."""
+        if self._parked_at is not None:
+            _LOGGER.debug("Medela pump %s unparked", self.address)
+        self._parked_at = None
+        self._next_attempt = 0.0
+        self._backoff = 0.0
+
+    def may_connect(self) -> bool:
+        """Whether an automatic connection attempt is allowed right now."""
+        now = time.monotonic()
+        if self._parked_at is not None:
+            if self.park_timeout <= 0 or now - self._parked_at < self.park_timeout:
+                return False
+            _LOGGER.debug("Medela pump %s park timeout over", self.address)
+            self.unpark()
+        return now >= self._next_attempt
 
     @property
     def stale(self) -> bool:
@@ -176,11 +241,26 @@ class MedelaPumpDevice:
                 await self._async_initial_read(client)
                 await self._async_subscribe(client)
                 await self._async_auth_mdc(client)
-                self._last_update = time.monotonic()
+                now = time.monotonic()
+                self._last_update = now
+                # Give a fresh connection a full idle window before deciding
+                # nothing is happening.
+                self._last_activity = now
+                self._backoff = 0.0
+                self._next_attempt = 0.0
                 self._fire()
                 return True
             except (BleakError, asyncio.TimeoutError, OSError) as err:
-                _LOGGER.debug("Connect to %s failed: %s", self.address, err)
+                self._backoff = min(
+                    max(self._backoff * 2, CONNECT_BACKOFF_MIN), CONNECT_BACKOFF_MAX
+                )
+                self._next_attempt = time.monotonic() + self._backoff
+                _LOGGER.debug(
+                    "Connect to %s failed (%s), next attempt in %.0fs",
+                    self.address,
+                    err,
+                    self._backoff,
+                )
                 await self._safe_disconnect()
                 return False
 
@@ -188,11 +268,36 @@ class MedelaPumpDevice:
         self._expected_disconnect = True
         await self._safe_disconnect()
 
+    async def async_park(self) -> None:
+        """Drop the connection because the pump is idle, so it can sleep."""
+        _LOGGER.debug(
+            "Medela pump %s idle for %.0fs, disconnecting to save battery",
+            self.address,
+            time.monotonic() - self._last_activity,
+        )
+        self._parked_at = time.monotonic()
+        self._expected_disconnect = True
+        await self._safe_disconnect()
+        # Nothing is running (that is why we park), so say so instead of
+        # leaving the last session's values frozen.
+        self.state.session_state = "idle"
+        self.state.phase = None
+        self.state.pump_level = None
+        self._fire()
+
     async def async_watchdog(self, may_connect: bool) -> None:
         """Periodic health check: tear down a stalled connection and reconnect
         directly (by address) — recovery must not depend on the pump
         re-advertising, and a zombie connection (connected but silent) blocks
-        the advertisement-driven reconnect path entirely."""
+        the advertisement-driven reconnect path entirely. Also drops the
+        connection once the pump has been idle for the idle timeout."""
+        if self.connected:
+            now = time.monotonic()
+            if self.session_active:
+                self._last_activity = now
+            elif self.idle_timeout > 0 and now - self._last_activity >= self.idle_timeout:
+                await self.async_park()
+                return
         if self.stale:
             _LOGGER.debug(
                 "Medela pump %s stalled (no data for %.0fs), reconnecting",
@@ -200,7 +305,7 @@ class MedelaPumpDevice:
                 self.seconds_since_update or -1,
             )
             await self._safe_disconnect()
-        if may_connect and not self.connected:
+        if may_connect and not self.connected and self.may_connect():
             await self.async_connect()
 
     # -- connection internals ----------------------------------------------
@@ -315,6 +420,7 @@ class MedelaPumpDevice:
     ) -> None:
         raw = bytes(data)
         previous_timer = self.state.timer
+        previous_state = self.state.session_state
         if characteristic.uuid.lower() == MDC_UPSTREAM:
             changed = decode_mdc_frame(self.state, raw)
         else:
@@ -325,4 +431,8 @@ class MedelaPumpDevice:
             # Re-evaluated on every frame (the battery heartbeat alone keeps
             # this ticking ~every 5 s) so the session goes idle promptly.
             self._refresh_timer_activity(previous_timer)
+            if self.state.session_state != previous_state:
+                self._state_changed_at = self._last_update
+            if self.session_active:
+                self._last_activity = self._last_update
             self._fire()

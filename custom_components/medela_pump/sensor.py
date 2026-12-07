@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from homeassistant.components.sensor import (
     RestoreSensor,
     SensorDeviceClass,
+    SensorEntity,
     SensorEntityDescription,
     SensorStateClass,
 )
@@ -16,7 +17,13 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from . import MedelaConfigEntry
-from .const import ALERT_MAP, ALL_SESSION_STATES, RHYTHM_MAP, PHASE_MAP
+from .const import (
+    ALERT_MAP,
+    ALL_SESSION_STATES,
+    CONNECTION_STATES,
+    PHASE_MAP,
+    RHYTHM_MAP,
+)
 from .device import MedelaPumpDevice
 from .entity import MedelaEntity
 from .parser import MedelaPumpState
@@ -118,11 +125,34 @@ async def async_setup_entry(
 ) -> None:
     device = entry.runtime_data
     family = device.family
-    async_add_entities(
+    entities: list[MedelaEntity] = [
         MedelaSensor(device, desc)
         for desc in SENSORS
         if family == "unknown" or family in desc.families
-    )
+    ]
+    entities.append(MedelaConnectionSensor(device))
+    async_add_entities(entities)
+
+
+class MedelaConnectionSensor(MedelaEntity, SensorEntity):
+    """Whether Home Assistant is connected, or leaves the idle pump alone."""
+
+    _attr_translation_key = "connection"
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = CONNECTION_STATES
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(self, device: MedelaPumpDevice) -> None:
+        super().__init__(device)
+        self._attr_unique_id = f"{device.address}_connection"
+
+    @property
+    def native_value(self) -> str:
+        return self._device.connection_state
+
+    @property
+    def available(self) -> bool:
+        return True
 
 
 class MedelaSensor(MedelaEntity, RestoreSensor):

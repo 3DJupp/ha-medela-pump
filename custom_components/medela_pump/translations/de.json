@@ -1,0 +1,116 @@
+{
+  "config": {
+    "flow_title": "{name}",
+    "step": {
+      "confirm": {
+        "description": "Möchtest du {name} einrichten? Ein Kopplungscode ist nicht nötig. Die Pumpe muss nur eingeschaltet sein und Bluetooth aktiv haben (Verbindungstaste gedrückt halten), damit Home Assistant sich verbinden kann."
+      },
+      "user": {
+        "description": "Wähle die Medela-Pumpe aus, die eingerichtet werden soll.",
+        "data": {
+          "address": "Bluetooth-Gerät"
+        }
+      }
+    },
+    "abort": {
+      "no_devices_found": "Keine Medela-Pumpe gefunden. Schalte die Pumpe ein und aktiviere Bluetooth (Verbindungstaste gedrückt halten), dann versuche es erneut.",
+      "already_configured": "Diese Pumpe ist bereits eingerichtet."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Akku sparen",
+        "description": "Solange Home Assistant verbunden ist, bleibt die Pumpe wach und verbraucht Akku. Läuft länger als die Leerlaufzeit keine Sitzung, trennt die Integration die Verbindung und lässt die Pumpe in Ruhe, damit sie sich schlafen legen kann. Neu verbunden wird, sobald die Pumpe aus war und wieder eingeschaltet wird, oder nach der Wiederverbindungszeit.",
+        "data": {
+          "idle_timeout": "Trennen nach Leerlauf von",
+          "park_timeout": "Trotzdem neu verbinden nach"
+        },
+        "data_description": {
+          "idle_timeout": "Minuten ohne laufende Sitzung bis zum Trennen. 0 hält die Verbindung dauerhaft offen (altes Verhalten).",
+          "park_timeout": "Minuten nach dem Trennen, bis es erneut versucht wird, auch wenn die Pumpe nicht eingeschlafen ist. 0 wartet, bis die Pumpe ausgeschaltet war."
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "session_state": {
+        "name": "Sitzungsstatus",
+        "state": {
+          "idle": "Leerlauf",
+          "stopped": "Gestoppt",
+          "running": "Läuft",
+          "paused": "Pausiert",
+          "finished": "Beendet",
+          "starting": "Startet"
+        }
+      },
+      "phase": {
+        "name": "Phase",
+        "state": {
+          "stimulation": "Stimulation",
+          "expression": "Abpumpen"
+        }
+      },
+      "rhythm": {
+        "name": "Rhythmus",
+        "state": {
+          "signature": "Signature",
+          "lifestyle": "Lifestyle"
+        }
+      },
+      "alert": {
+        "name": "Warnung",
+        "state": {
+          "none": "Keine",
+          "low_battery": "Akku schwach",
+          "air_leak": "Luftleck",
+          "unknown": "Unbekannt"
+        }
+      },
+      "timer": {
+        "name": "Sitzungsdauer"
+      },
+      "goal_time": {
+        "name": "Zielzeit"
+      },
+      "pump_level": {
+        "name": "Vakuumstufe"
+      },
+      "battery_level": {
+        "name": "Akku"
+      },
+      "total_time": {
+        "name": "Gesamte Pumpzeit"
+      },
+      "connection": {
+        "name": "Verbindung",
+        "state": {
+          "connected": "Verbunden",
+          "idle": "Leerlauf (getrennt, Akku sparen)",
+          "disconnected": "Getrennt"
+        }
+      }
+    },
+    "binary_sensor": {
+      "running": {
+        "name": "Pumpt"
+      },
+      "charging": {
+        "name": "Lädt"
+      },
+      "power_connected": {
+        "name": "Netzteil angeschlossen"
+      },
+      "air_leak": {
+        "name": "Luftleck"
+      }
+    },
+    "button": {
+      "connect": {
+        "name": "Jetzt verbinden"
+      }
+    }
+  }
+}

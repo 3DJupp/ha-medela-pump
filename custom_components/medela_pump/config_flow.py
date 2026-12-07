@@ -10,10 +10,35 @@ from homeassistant.components.bluetooth import (
     BluetoothServiceInfoBleak,
     async_discovered_service_info,
 )
-from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
+from homeassistant.config_entries import (
+    ConfigEntry,
+    ConfigFlow,
+    ConfigFlowResult,
+    OptionsFlow,
+)
 from homeassistant.const import CONF_ADDRESS
+from homeassistant.core import callback
+from homeassistant.helpers import selector
 
-from .const import DOMAIN
+from .const import (
+    CONF_IDLE_TIMEOUT,
+    CONF_PARK_TIMEOUT,
+    DEFAULT_IDLE_TIMEOUT,
+    DEFAULT_PARK_TIMEOUT,
+    DOMAIN,
+)
+
+
+def _minutes(max_value: int) -> selector.NumberSelector:
+    return selector.NumberSelector(
+        selector.NumberSelectorConfig(
+            min=0,
+            max=max_value,
+            step=1,
+            unit_of_measurement="min",
+            mode=selector.NumberSelectorMode.BOX,
+        )
+    )
 
 
 def _title(service_info: BluetoothServiceInfoBleak) -> str:
@@ -24,6 +49,11 @@ class MedelaConfigFlow(ConfigFlow, domain=DOMAIN):
     """Handle a config flow for Medela pump."""
 
     VERSION = 1
+
+    @staticmethod
+    @callback
+    def async_get_options_flow(config_entry: ConfigEntry) -> MedelaOptionsFlow:
+        return MedelaOptionsFlow()
 
     def __init__(self) -> None:
         self._discovery: BluetoothServiceInfoBleak | None = None
@@ -87,6 +117,34 @@ class MedelaConfigFlow(ConfigFlow, domain=DOMAIN):
                             for address, info in self._discovered.items()
                         }
                     )
+                }
+            ),
+        )
+
+
+class MedelaOptionsFlow(OptionsFlow):
+    """Battery saving options."""
+
+    async def async_step_init(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        if user_input is not None:
+            return self.async_create_entry(
+                data={key: int(value) for key, value in user_input.items()}
+            )
+        options = self.config_entry.options
+        return self.async_show_form(
+            step_id="init",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(
+                        CONF_IDLE_TIMEOUT,
+                        default=options.get(CONF_IDLE_TIMEOUT, DEFAULT_IDLE_TIMEOUT),
+                    ): _minutes(120),
+                    vol.Required(
+                        CONF_PARK_TIMEOUT,
+                        default=options.get(CONF_PARK_TIMEOUT, DEFAULT_PARK_TIMEOUT),
+                    ): _minutes(1440),
                 }
             ),
         )

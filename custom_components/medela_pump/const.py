@@ -18,6 +18,32 @@ CONF_FAMILY = "family"
 # pump emits a battery heartbeat every ~5s while awake, so this is generous.
 STALE_SECONDS = 30
 
+# --- Idle disconnect (battery saving) --------------------------------------
+# While a client is connected the pump keeps its radio (and itself) awake, so
+# holding the connection open around the clock drains the battery and stops
+# the pump from switching itself off. Once no session activity has been seen
+# for the idle timeout we drop the connection and "park": no reconnects until
+# the pump has gone quiet (slept / was switched off) and advertises again, or
+# until the park timeout has passed.
+CONF_IDLE_TIMEOUT = "idle_timeout"
+CONF_PARK_TIMEOUT = "park_timeout"
+DEFAULT_IDLE_TIMEOUT = 3  # minutes, 0 = never disconnect
+DEFAULT_PARK_TIMEOUT = 15  # minutes, 0 = only reconnect after the pump slept
+
+# A "paused" state only counts as activity this long after the state last
+# changed. The pump replays its last transition on connect, so a stale
+# "paused" must not keep the connection open forever.
+PAUSE_ACTIVE_SECONDS = 15 * 60
+
+# Backoff for failed connection attempts (seconds). Advertisements arrive
+# roughly every second, so without this a pump that refuses connections is hit
+# with a new attempt continuously.
+CONNECT_BACKOFF_MIN = 15
+CONNECT_BACKOFF_MAX = 300
+
+# Connection sensor states.
+CONNECTION_STATES = ["connected", "idle", "disconnected"]
+
 # Watchdog cadence: reconnect attempts + stale detection. Must be shorter than
 # STALE_SECONDS so a stalled connection is torn down within one stale window.
 WATCHDOG_SECONDS = 15

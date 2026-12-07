@@ -3,7 +3,7 @@
     "flow_title": "{name}",
     "step": {
       "confirm": {
-        "description": "Do you want to set up {name}? No pairing code is needed — just make sure the pump is powered on with Bluetooth active (the state it enters when you hold the connection button) so Home Assistant can connect and reconnect."
+        "description": "Do you want to set up {name}? No pairing code is needed. Just make sure the pump is powered on with Bluetooth active (the state it enters when you hold the connection button) so Home Assistant can connect and reconnect."
       },
       "user": {
         "description": "Select the Medela pump to set up.",
@@ -26,7 +26,8 @@
           "stopped": "Stopped",
           "running": "Running",
           "paused": "Paused",
-          "finished": "Finished"
+          "finished": "Finished",
+          "starting": "Starting"
         }
       },
       "phase": {
@@ -52,17 +53,64 @@
           "unknown": "Unknown"
         }
       },
-      "timer": { "name": "Session timer" },
-      "goal_time": { "name": "Goal time" },
-      "pump_level": { "name": "Vacuum level" },
-      "battery_level": { "name": "Battery" },
-      "total_time": { "name": "Lifetime pumping time" }
+      "timer": {
+        "name": "Session timer"
+      },
+      "goal_time": {
+        "name": "Goal time"
+      },
+      "pump_level": {
+        "name": "Vacuum level"
+      },
+      "battery_level": {
+        "name": "Battery"
+      },
+      "total_time": {
+        "name": "Lifetime pumping time"
+      },
+      "connection": {
+        "name": "Connection",
+        "state": {
+          "connected": "Connected",
+          "idle": "Idle (disconnected to save battery)",
+          "disconnected": "Disconnected"
+        }
+      }
     },
     "binary_sensor": {
-      "running": { "name": "Pumping" },
-      "charging": { "name": "Charging" },
-      "power_connected": { "name": "Power connected" },
-      "air_leak": { "name": "Air leak" }
+      "running": {
+        "name": "Pumping"
+      },
+      "charging": {
+        "name": "Charging"
+      },
+      "power_connected": {
+        "name": "Power connected"
+      },
+      "air_leak": {
+        "name": "Air leak"
+      }
+    },
+    "button": {
+      "connect": {
+        "name": "Connect now"
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Battery saving",
+        "description": "While Home Assistant is connected the pump stays awake, which drains its battery. When no session has run for the idle timeout, the integration disconnects and leaves the pump alone so it can sleep. It connects again as soon as the pump has been off and is switched on again, or after the reconnect timeout.",
+        "data": {
+          "idle_timeout": "Disconnect after idle for",
+          "park_timeout": "Reconnect anyway after"
+        },
+        "data_description": {
+          "idle_timeout": "Minutes without a running session before disconnecting. 0 keeps the connection open all the time (old behaviour).",
+          "park_timeout": "Minutes after an idle disconnect before trying again even if the pump never went to sleep. 0 waits until the pump was switched off."
+        }
+      }
     }
   }
 }
