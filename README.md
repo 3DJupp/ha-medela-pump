@@ -73,7 +73,9 @@ behaviour. Press **Connect now** to connect immediately.
 
 ## Requirements
 
-- Home Assistant 2024.12 or newer (2026.3 or newer shows the brand icon).
+- Home Assistant 2026.3 or newer. That is the first release that shows the
+  brand icon and logo shipped with the integration; older versions would list
+  it without an icon.
 - A Bluetooth adapter usable by Home Assistant near the pump — the host's
   built-in radio or an [ESPHome Bluetooth Proxy](https://esphome.io/components/bluetooth_proxy.html).
 
