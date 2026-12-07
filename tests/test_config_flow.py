@@ -19,6 +19,9 @@ async def test_options_flow(hass: HomeAssistant) -> None:
         data={CONF_ADDRESS: "AA:BB:CC:DD:EE:FF"},
     )
     entry.add_to_hass(hass)
+    # The options flow loads the integration's dependencies; pretend the
+    # Bluetooth stack is up instead of starting it (no sockets in tests).
+    hass.config.components.update({"bluetooth", "bluetooth_adapters"})
 
     result = await hass.config_entries.options.async_init(entry.entry_id)
     assert result["type"] is FlowResultType.FORM
