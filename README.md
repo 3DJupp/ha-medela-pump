@@ -3,7 +3,7 @@
 <img src="custom_components/medela_pump/brand/icon.png" alt="" width="96" align="right">
 
 [![Validate](https://github.com/3DJupp/ha-medela-pump/actions/workflows/validate.yml/badge.svg)](https://github.com/3DJupp/ha-medela-pump/actions/workflows/validate.yml)
-[![HACS](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://hacs.xyz)
+[![HACS](https://img.shields.io/badge/HACS-Default-41BDF5.svg)](https://hacs.xyz)
 [![Release](https://img.shields.io/github/v/release/3DJupp/ha-medela-pump)](https://github.com/3DJupp/ha-medela-pump/releases)
 
 > **About this fork.** This integration was created by
@@ -83,12 +83,8 @@ behaviour. Press **Connect now** to connect immediately.
 
 ### HACS (recommended)
 
-1. HACS → three-dot menu → **Custom repositories** → add
-   `https://github.com/3DJupp/ha-medela-pump` as type **Integration**.
-   (Once the repository is listed in the HACS default store, this step is
-   not needed.)
-2. Search for **Medela Breast Pump** in HACS and install it.
-3. Restart Home Assistant.
+1. Open HACS, search for **Medela Breast Pump** and install it.
+2. Restart Home Assistant.
 
 ### Manual
 

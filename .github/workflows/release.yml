@@ -1,16 +1,23 @@
 name: Release
 
+# Runs for a pushed tag and for a release published in the web UI. Fails when
+# the tag does not match the manifest version (HACS shows the tag, Home
+# Assistant shows the manifest version, so they must agree), and creates the
+# GitHub release for a pushed tag that has none yet.
+
 on:
   push:
     tags:
       - "v*"
+  release:
+    types: [published]
 
 permissions:
   contents: write
 
 jobs:
   release:
-    name: Publish release
+    name: Check version and publish release
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -19,10 +26,16 @@ jobs:
           tag="${GITHUB_REF_NAME#v}"
           version="$(jq -r .version custom_components/medela_pump/manifest.json)"
           if [ "$tag" != "$version" ]; then
-            echo "Tag $GITHUB_REF_NAME does not match manifest version $version" >&2
+            echo "::error::Tag $GITHUB_REF_NAME does not match manifest version $version. Bump custom_components/medela_pump/manifest.json before tagging."
             exit 1
           fi
-      - name: Create GitHub release
+      - name: Create GitHub release if missing
+        if: github.event_name == 'push'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" --generate-notes --verify-tag
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            echo "Release $GITHUB_REF_NAME already exists"
+          else
+            gh release create "$GITHUB_REF_NAME" --generate-notes --verify-tag
+          fi
